@@ -19,6 +19,11 @@ import logging
 from playwright.async_api import async_playwright, Browser, BrowserContext, Page, PlaywrightContextManager
 from playwright_stealth import Stealth
 
+
+class AccessDeniedError(RuntimeError):
+    """The server refused the browser's request."""
+
+
 @dataclass
 class BrowserConfig:
     headless: bool = False
@@ -297,30 +302,28 @@ class BrowserManager:
                 response = await self.page.goto(url, wait_until=wait_until, **kwargs)
                 self.request_count += 1
                 self.last_request_time = datetime.now()
-                
-                if response and response.status < 400:
-                    return response
-                elif response and response.status == 429:
-                    await self._handle_rate_limit(attempt)
-                    continue
-                elif response and response.status in [403, 406]:
-                    await self._handle_bot_detection(attempt)
-                    continue
-                else:
-                    if attempt < self.config.max_retries - 1:
-                        delay = self.config.retry_delay * (2 ** attempt)
-                        self.logger.warning(f"Request failed with status {response.status if response else 'None'}, retrying in {delay}s")
-                        await asyncio.sleep(delay)
-                        continue
-                    return response
-                    
             except Exception as e:
                 self.logger.error(f"Navigation failed on attempt {attempt + 1}: {e}")
                 if attempt < self.config.max_retries - 1:
                     await asyncio.sleep(self.config.retry_delay * (attempt + 1))
                     continue
                 raise
-        
+
+            status = response.status if response else None
+            if status is not None and status < 400:
+                return response
+            if status in (403, 406):
+                raise AccessDeniedError(f"Server refused request to {url} (HTTP {status})")
+            if status == 429:
+                await self._handle_rate_limit(attempt)
+                continue
+            if attempt < self.config.max_retries - 1:
+                delay = self.config.retry_delay * (2 ** attempt)
+                self.logger.warning(f"Request failed with status {status}, retrying in {delay}s")
+                await asyncio.sleep(delay)
+                continue
+            return response
+
         raise Exception(f"All {self.config.max_retries} attempts failed for {url}")
     
     async def get_content(self, url: str, **kwargs) -> str:
@@ -355,14 +358,3 @@ class BrowserManager:
         delay = self.config.retry_delay * (2 ** attempt)
         self.logger.warning(f"Rate limited, waiting {delay}s before retry")
         await asyncio.sleep(delay)
-    
-    async def _handle_bot_detection(self, attempt: int):
-        delay = self.config.retry_delay * (2 ** attempt)
-        self.logger.warning(f"Bot detection triggered, waiting {delay}s before retry")
-        await asyncio.sleep(delay)
-        
-        # Try to refresh the page
-        try:
-            await self.page.reload()
-        except:
-            pass
