@@ -11,6 +11,8 @@
 
 import asyncio
 import random
+import platform
+from urllib.parse import urlsplit
 from typing import Optional, List
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -113,6 +115,7 @@ class BrowserManager:
         
         # Create page
         self.page = await self.context.new_page()
+        self.page.on("response", self._log_document_response)
         
         # Set default timeout
         self.page.set_default_timeout(self.config.timeout)
@@ -120,7 +123,21 @@ class BrowserManager:
         self.session_created_at = datetime.now()
         self.request_count = 0
         
-        self.logger.info("Started %s with its default user agent", self.config.browser_type)
+        browser = self.context.browser
+        self.logger.info(
+            "Started %s %s on %s (%s), headless=%s, locale=%s",
+            self.config.browser_type, browser.version if browser else "unknown",
+            platform.system(), platform.machine(), self.config.headless, self.config.locale,
+        )
+
+    def _log_document_response(self, response):
+        if response.request.resource_type != "document" or response.frame != self.page.main_frame:
+            return
+        url = urlsplit(response.url)
+        self.logger.info(
+            "Document response: %s %s %s%s",
+            response.request.method, response.status, url.hostname, url.path,
+        )
 
     async def _ensure_session(self):
         if self.page is None:
