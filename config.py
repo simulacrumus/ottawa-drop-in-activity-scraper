@@ -29,7 +29,7 @@ else:
     )
 
 # URLS
-FACILITIES_LIST_URL='https://ottawa.ca/en/recreation-and-parks/recreation-facilities/place-listing'
+FACILITIES_LIST_URL='https://ottawa.ca/en/recreation-and-parks/facilities/place-listing'
 CITY_OF_OTTAWA_BASE_URL='https://ottawa.ca'
 
 # FILES

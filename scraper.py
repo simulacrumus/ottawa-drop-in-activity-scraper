@@ -13,7 +13,7 @@ import asyncio
 import logging
 import re
 from bs4 import BeautifulSoup
-from browser import BrowserManager
+from browser import AccessDeniedError, BrowserManager
 from model import ScheduleData
 from config import *
 from utility import *
@@ -152,6 +152,8 @@ class Scraper:
             logger.info(f"No HTML found for {url}")
             return None
         soup = BeautifulSoup(content, 'lxml')
+        if soup.title and soup.title.get_text(strip=True) == "Pardon Our Interruption":
+            raise AccessDeniedError(f"Ottawa returned an interruption page for {url}")
         return soup
 
 

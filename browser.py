@@ -13,7 +13,7 @@ import asyncio
 import random
 from typing import Optional, List
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 from playwright.async_api import async_playwright, Browser, BrowserContext, Page, PlaywrightContextManager
 
@@ -155,7 +155,12 @@ class BrowserManager:
             if status is not None and status < 400:
                 return response
             if status in (403, 406):
-                raise AccessDeniedError(f"Server refused request to {url} (HTTP {status})")
+                details = [f"HTTP {status}", f"UTC {datetime.now(timezone.utc).isoformat()}"]
+                for name in ("x-request-id", "x-iinfo", "cf-ray"):
+                    value = response.headers.get(name)
+                    if value:
+                        details.append(f"{name}={value}")
+                raise AccessDeniedError(f"Server refused request to {response.url} ({', '.join(details)})")
             if status == 429:
                 await self._handle_rate_limit(attempt)
                 continue
